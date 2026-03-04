@@ -9,9 +9,7 @@ from authlib.integrations.requests_client import OAuth2Session
 from urllib.parse import urlparse, parse_qs
 from config import SCHWAB_CLIENT_ID, SCHWAB_CLIENT_SECRET, SCHWAB_AUTHORIZE_URL, SCHWAB_TOKEN_URL, REDIRECT_URI
 
-TOKEN_FILE = "token_store.json"
-
-app = Flask(__name__)
+TOKEN_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "token_store.json")
 
 oauth_session = OAuth2Session(
     client_id=SCHWAB_CLIENT_ID,
@@ -122,6 +120,20 @@ def serve_headless():
     This function also starts the auto-refresh loop in a separate thread.
     """
     app = Flask(__name__)
+
+    @app.route('/health')
+    def health():
+        token = load_token()
+        has_token = bool(token.get('access_token'))
+        expires_at = token.get('expires_at')
+        expires_in = int(expires_at - time.time()) if expires_at else None
+        is_valid = has_token and expires_in is not None and expires_in > 0
+        return jsonify({
+            "status": "ok" if is_valid else "degraded",
+            "has_token": has_token,
+            "expires_in": expires_in,
+            "expires_at": expires_at,
+        }), 200 if is_valid else 503
 
     @app.route('/get_token')
     def get_token():
